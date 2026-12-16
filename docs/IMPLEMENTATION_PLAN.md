@@ -6,8 +6,8 @@ Source: https://www.figma.com/design/TTsLKB9EDhOg9op3PF0T6v/Assignment--Copy-?no
 - Implement the login/registration and booking flows shown in Figma.
 - Make the desktop design visually faithful and adapt every screen for mobile, which has no Figma reference.
 - Use functional local demo data for external-service features. Do not imply real Google/Apple OAuth, OTP delivery, payments, or video calling.
-- Render unrelated sidebar navigation for design fidelity; do not build pages absent from the assignment.
-- GitHub and Vercel deployment follow local completion and review.
+- Render unrelated sidebar navigation for design fidelity with simple placeholder text pages, as later requested by the owner.
+- GitHub and Vercel deployment follow local completion and review; publishing needs connected accounts.
 
 ## Figma inventory
 ### Login / onboarding
@@ -44,4 +44,5 @@ Source: https://www.figma.com/design/TTsLKB9EDhOg9op3PF0T6v/Assignment--Copy-?no
 - Existing and new account paths follow the Figma annotation.
 - Desktop screenshots are compared at 1440px width; mobile screens are visually reviewed at a narrow viewport.
 - No static screenshot is used as a substitute for UI implementation.
+
 
