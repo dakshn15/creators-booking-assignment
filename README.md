@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+﻿# Creators.app — Login and Bookings Assignment
 
-## Getting Started
+A responsive implementation of the login, onboarding, availability, pricing, and booking request flows in the supplied [Figma assignment](https://www.figma.com/design/TTsLKB9EDhOg9op3PF0T6v/Assignment--Copy-?node-id=0-1). Built with Next.js, React, TypeScript, and CSS.
 
-First, run the development server:
+## Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. For production verification, run `npm run lint` and `npm run build`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Try the flows
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Existing account: `aanya@example.com` / `Demo@1234`. This opens the booking dashboard.
+- New account: enter any unused valid email and a password with at least eight characters, a letter, number, and symbol. Complete the profile and website preview to reach the booking setup.
+- Mobile sign-in: enter a phone number and use the demo verification code `123456`.
+- Google and Apple buttons open the existing demo account.
+- In Bookings, set weekly hours, copy hours, add unavailable days, adjust booking rules, set the two call prices, and save. Request cards support details, accept, and decline. Sidebar pages outside the assignment contain simple placeholder content.
 
-## Learn More
+## Demo scope
 
-To learn more about Next.js, take a look at the following resources:
+This is a frontend assignment with local browser storage. Sign-in, verification, social buttons, bookings, payments, and video-call states are simulations. There is no backend, real identity verification, payment processing, or call service. Use only test credentials and data. The sample booking prices are ₹1,500 for a 30-minute video call and ₹800 for a 15-minute voice call, as shown in Figma. The Pricing tab is a simple demo form because the supplied design shows its navigation but no detailed pricing screen.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Registration and booking changes are saved in local storage on the device. Clearing browser data resets the demo. A fresh browser can always use the seeded existing account above.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Design and responsive work
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Desktop layouts use the supplied Figma screens and PDF exports. The mobile layout is an adaptation because no mobile frames were supplied. Source PDFs, inspection crops, and browser screenshots are local review material and are excluded from the repository.

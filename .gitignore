@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local Figma exports, screenshot evidence, and PDF inspection tools
+/reference/
+/.tools/
