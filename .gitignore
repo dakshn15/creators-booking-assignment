@@ -43,3 +43,6 @@ next-env.d.ts
 # Local Figma exports, screenshot evidence, and PDF inspection tools
 /reference/
 /.tools/
+
+# Local SQLite database
+/assignment.sqlite*

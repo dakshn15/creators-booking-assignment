@@ -1,30 +1,32 @@
-﻿# Creators.app — Login and Bookings Assignment
+﻿# Creators.app - Full Stack Assignment
 
-A responsive implementation of the login, onboarding, availability, pricing, and booking request flows in the supplied [Figma assignment](https://www.figma.com/design/TTsLKB9EDhOg9op3PF0T6v/Assignment--Copy-?node-id=0-1). Built with Next.js, React, TypeScript, and CSS.
+Responsive login, onboarding, availability, pricing, and booking flows based on the supplied Figma file and exported Registration/Login and Bookings SVGs. Built with Next.js 16, React, TypeScript, CSS, and libSQL.
 
 ## Run locally
 
-```bash
-npm install
-npm run dev
-```
+Requires Node.js 20.9+.
 
-Open http://localhost:3000. For production verification, run `npm run lint` and `npm run build`.
+    npm install
+    npm run dev
 
-## Try the flows
+Open http://localhost:3000. The local database is created automatically at assignment.sqlite. It is ignored by Git. Use a fresh email to create an account, or sign in as aanya@example.com with Demo@1234.
 
-- Existing account: `aanya@example.com` / `Demo@1234`. This opens the booking dashboard.
-- New account: enter any unused valid email and a password with at least eight characters, a letter, number, and symbol. Complete the profile and website preview to reach the booking setup.
-- Mobile sign-in: enter a phone number and use the demo verification code `123456`.
-- Google and Apple buttons open the existing demo account.
-- In Bookings, set weekly hours, copy hours, add unavailable days, adjust booking rules, set the two call prices, and save. Request cards support details, accept, and decline. Sidebar pages outside the assignment contain simple placeholder content.
+## Working flows
 
-## Demo scope
+- Email registration and sign-in use server-side accounts, scrypt password hashes, and HTTP-only sessions. New accounts complete a photo, profile, and website setup. Existing accounts go directly to Bookings.
+- Availability, booking rules, time off, pricing, requests, decisions, and upcoming cancellations persist in libSQL.
+- A creator's public booking page is /book/USERNAME. Visitors can select an available IST time, submit a request, and the creator can accept or decline it. The public API checks hours, notice, advance window, time off, and already accepted slots.
+- Phone OTP, Google/Apple entry, password-reset email, payment, video calls, and AI summaries are clearly labeled demo flows because no provider credentials were supplied. Never use real credentials or payment details.
+- Sidebar destinations beyond Bookings contain brief preview content because the supplied design only defines login and booking flows.
+- The Pricing tab uses the Figma call prices as the starting values. The design shows a tab switch but contains no detailed Pricing frame; this form follows the owner's instruction.
 
-This is a frontend assignment with local browser storage. Sign-in, verification, social buttons, bookings, payments, and video-call states are simulations. There is no backend, real identity verification, payment processing, or call service. Use only test credentials and data. The sample booking prices are ₹1,500 for a 30-minute video call and ₹800 for a 15-minute voice call, as shown in Figma. The Pricing tab is a simple demo form because the supplied design shows its navigation but no detailed pricing screen.
+## Deployment
 
-Registration and booking changes are saved in local storage on the device. Clearing browser data resets the demo. A fresh browser can always use the seeded existing account above.
+The server needs a persistent libSQL database in hosting. Create a Turso database and set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel. Local development uses file:assignment.sqlite when those variables are absent. A Vercel build fails intentionally if TURSO_DATABASE_URL is missing, to prevent shipping a nonpersistent database. No credentials belong in Git.
 
-## Design and responsive work
+    npm run lint
+    npm run build
 
-Desktop layouts use the supplied Figma screens and PDF exports. The mobile layout is an adaptation because no mobile frames were supplied. Source PDFs, inspection crops, and browser screenshots are local review material and are excluded from the repository.
+The supplied Figma SVGs were used to extract the sidebar and booking icons under public/figma/icons. The full exported canvases, PDFs, frame crops, and review screenshots are kept locally under reference and excluded from the repository.
+
+See docs/FIGMA_QA_REPORT.md for evidence and limits, and docs/MANUAL_TEST_CASES.md for playtesting steps.
