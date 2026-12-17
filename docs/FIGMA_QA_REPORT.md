@@ -30,3 +30,6 @@ The owner supplied full-canvas Registration/Login and Bookings SVG exports, plus
 - Fresh npm run build: passed, including TypeScript and dynamic API routes.
 - npm run lint: passed, zero errors and 14 next/no-img-element warnings for Figma images/icons and user avatars.
 - Chromium playthroughs previously passed for new registration, photo crop, existing login, availability save/reload, visitor request, creator receipt, reminder preview, and cancel persistence. No page errors were seen. The final Chromium browser pass after icon and IST corrections passed: seeded login, sidebar navigation, availability, public booking page, no page exceptions, and no horizontal overflow at 1440px and 390px. An unauthenticated booking-state request returned HTTP 401.
+- Final focused save-dialog test: changed Monday hours, chose Pricing, saved through the warning, confirmed the stored value changed, then restored the original settings. Passed with no page errors.
+- Public booking API rejected an impossible calendar date and a 10:15 off-grid start with HTTP 400. Remote GitHub HEAD verified at commit 19ed69a before this documentation update.
+
