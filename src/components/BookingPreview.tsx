@@ -20,14 +20,15 @@ function displayTime(value: string) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
 }
 
-export default function BookingPreview({ user, days, timeOff, pricing, notice, advance, reserved, onClose, onRequest }: {
+export default function BookingPreview({ user, days, timeOff, pricing, notice, advance, breakTime, reserved, onClose, onRequest }: {
   user: DemoUser;
   days: Day[];
   timeOff: TimeOff[];
   pricing: { video: number; voice: number };
   notice: string;
   advance: string;
-  reserved: { date?: string; start?: string; status: string }[];
+  breakTime: string;
+  reserved: { date?: string; start?: string; status: string; kind?: string }[];
   onClose: () => void;
   onRequest: (draft: BookingDraft) => void;
 }) {
@@ -40,6 +41,7 @@ export default function BookingPreview({ user, days, timeOff, pricing, notice, a
   const [error, setError] = useState("");
   const noticeHours = Number.parseInt(notice, 10) || 24;
   const advanceDays = Math.min(Number.parseInt(advance, 10) || 30, 60);
+  const breakMinutes = Number.parseInt(breakTime, 10) || 0;
   const duration = kind === "Video" ? 30 : 15;
   const dates = useMemo(() => {
     const today = new Date();
@@ -54,13 +56,13 @@ export default function BookingPreview({ user, days, timeOff, pricing, notice, a
       for (const window of day.slots) {
         for (let minute = minutes(window.start); minute + duration <= minutes(window.end); minute += 30) {
           const startTime = new Date(value + "T" + timeString(minute) + ":00+05:30");
-          if (startTime.getTime() >= today.getTime() + noticeHours * 3_600_000 && !reserved.some((item) => item.status === "accepted" && item.date === value && item.start === timeString(minute))) slots.push(timeString(minute));
+          if (startTime.getTime() >= today.getTime() + noticeHours * 3_600_000 && !reserved.some((item) => { if (item.status !== "accepted" || item.date !== value || !item.start) return false; const bookedStart = minutes(item.start); const bookedDuration = item.kind === "Video" ? 30 : 15; return minute < bookedStart + bookedDuration + breakMinutes && bookedStart < minute + duration + breakMinutes; })) slots.push(timeString(minute));
         }
       }
       if (slots.length) options.push({ value, label: candidate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }), slots });
     }
     return options;
-  }, [days, timeOff, advanceDays, duration, noticeHours, reserved]);
+  }, [days, timeOff, advanceDays, duration, noticeHours, breakMinutes, reserved]);
   const selectedDate = dates.find((item) => item.value === date);
   const price = (kind === "Video" ? pricing.video : pricing.voice).toLocaleString("en-IN");
 
