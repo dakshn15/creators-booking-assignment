@@ -6,9 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:integration": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/integration.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/urbanist": "^5.3.1",
     "@libsql/client": "^0.18.0",
     "next": "16.5.2",
     "react": "19.3.1",
@@ -19,9 +26,12 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^10",
+    "eslint": "^9.39.5",
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }

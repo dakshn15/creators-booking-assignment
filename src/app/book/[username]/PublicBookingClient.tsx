@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,7 +14,7 @@ export default function PublicBooking({ params }: { params: Promise<{username:st
   useEffect(() => { fetch("/api/bookings/public?username=" + encodeURIComponent(username)).then(async response => { const body = await response.json(); if (!response.ok) throw new Error(body.error); setData(body); }).catch(cause => setError(cause instanceof Error ? cause.message : "Could not load booking page")); }, [username]);
   async function request(draft: BookingDraft) {
     try { const response = await fetch("/api/bookings/public", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({username,...draft}) }); const body = await response.json(); if (!response.ok) throw new Error(body.error); setSuccess(true); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send request"); }
+    catch (cause) { throw new Error(cause instanceof Error ? cause.message : "Could not send request"); }
   }
   if (success) return <main className="public-booking-result"><h1>Request sent</h1><p>Your request is waiting for the creator&apos;s approval. No payment was collected in this demo.</p><Link href="/">Return home</Link></main>;
   if (error && !data) return <main className="public-booking-result"><h1>Booking page unavailable</h1><p>{error}</p><Link href="/">Return home</Link></main>;

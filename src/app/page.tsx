@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import AuthFlow, { type DemoUser } from "@/components/AuthFlow";
@@ -53,7 +53,7 @@ export default function Home() {
     </>;
   }
 
-  return <BookingsApp user={user} onLogout={() => { void fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }); setUser(null); setAuthOpen(false); }} />;
+  return <BookingsApp user={user} onLogout={async () => { try { const response = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }); if (!response.ok) throw new Error("Logout failed"); setUser(null); setAuthOpen(false); } catch { window.alert("Could not log out. Please try again."); } }} />;
 }
 
 

@@ -46,3 +46,13 @@ next-env.d.ts
 
 # Local SQLite database
 /assignment.sqlite*
+
+# Environment template is safe to commit.
+!.env.example
+
+# Local test/browser output
+/test-results/
+/playwright-report/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

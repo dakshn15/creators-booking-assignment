@@ -1,4 +1,6 @@
-﻿"use client";
+"use client";
+
+import Image from "next/image";
 
 import { useEffect, useRef, useState } from "react";
 import FigmaIcon from "./FigmaIcon";
@@ -24,7 +26,7 @@ async function authRequest(body: Record<string, unknown>) {
 }
 
 function validPassword(value: string) {
-  return value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+  return value.length >= 8 && value.length <= 128 && /[A-Za-z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
 }
 
 function BackArrowIcon() {
@@ -50,6 +52,10 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
   const [lastName, setLastName] = useState("");
   const [username, setUsername] = useState("");
   const [photo, setPhoto] = useState("");
+  const [draftPhoto, setDraftPhoto] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const [uploadFailed, setUploadFailed] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [cropOpen, setCropOpen] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [theme, setTheme] = useState("#5932ff");
@@ -74,16 +80,18 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
     document.getElementById("auth-identity")?.focus();
     function onEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (cropOpen) { setCropOpen(false); setPhoto(""); }
+        if (cropOpen) { setCropOpen(false); setDraftPhoto(""); }
+        else if (uploadFailed) setUploadFailed(false);
         else onClose();
       }
     }
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
-  }, [onClose, cropOpen]);
+  }, [onClose, cropOpen, uploadFailed]);
 
   function move(next: Stage) {
     setError("");
+    setShowPassword(false);
     setStage(next);
   }
 
@@ -129,23 +137,26 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
   async function verifyCode(event: React.FormEvent) {
     event.preventDefault();
     if (code !== "123456") { setError("That code didn't match. Try again."); return; }
-    if (phone === "+919876543210") {
-      setWorking(true);
-      try { const result = await authRequest({ action: "demo", provider: "phone", phone, code }); onComplete(result.user); }
-      catch (cause) { setError(cause instanceof Error ? cause.message : "Could not verify code"); }
-      finally { setWorking(false); }
-    } else { setPending({ phone, firstName: "", lastName: "", username: "" }); move("profile"); }
+    setWorking(true);
+    try {
+      const result = await authRequest({action:"demo",provider:"phone",phone,code});
+      if (result.user) onComplete(result.user);
+      else {setPending({phone,firstName:"",lastName:"",username:""});move("profile");}
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not verify code"); }
+    finally { setWorking(false); }
   }
 
   async function profileContinue(event: React.FormEvent) {
     event.preventDefault();
-    if (!photo) { setError("A profile photo is required."); return; }
+    if (photoError) return;
+    if (!photo) { setPhotoError("A profile photo is required."); return; }
     const candidate = username.trim().toLowerCase();
-    if (!firstName.trim() || !lastName.trim() || !/^[a-z0-9_]{3,20}$/.test(candidate)) { setError("Enter your name and a username of 3?20 letters, numbers or underscores."); return; }
+    if (!firstName.trim() || !lastName.trim() || firstName.trim().length > 60 || lastName.trim().length > 60 || !/^[a-z0-9_]{3,20}$/.test(candidate)) { setError("Enter your name and a username of 3–20 letters, numbers or underscores."); return; }
     setWorking(true);
     try {
       const result = await authRequest({ action: "username", username: candidate });
-      if (result.exists) { setError("That username is taken. Try another one."); return; }
+      if (result.exists) { setError("This username is already taken."); setSuggestions(result.suggestions || []); return; }
+      setSuggestions([]);
       setPending({ ...pending!, firstName: firstName.trim(), lastName: lastName.trim(), username: candidate, photo }); move("website");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not check username"); }
     finally { setWorking(false); }
@@ -168,38 +179,44 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
     finally { setWorking(false); }
   }
 
+  function choosePhoto() {
+    if (fileRef.current) { fileRef.current.value = ""; fileRef.current.click(); }
+  }
   function upload(file?: File) {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5_000_000) {
-      setError("Choose a PNG, JPG or WebP image under 5 MB.");
-      return;
+    setPhotoError("");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setPhotoError("Please use a PNG, JPG or WebP image."); return;
     }
-    setError("");
+    if (file.size > 5_000_000) {
+      setPhotoError("This file is too large. Please use a PNG or JPG under 5 MB."); return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      setPhoto(String(reader.result));
-      setCropOpen(true);
+      const source = String(reader.result);
+      const image = new window.Image();
+      image.onload = () => { setDraftPhoto(source); setZoom(100); setCropOpen(true); };
+      image.onerror = () => setUploadFailed(true);
+      image.src = source;
     };
-    reader.onerror = () => setError("Photo upload failed. Please try again.");
+    reader.onerror = () => setUploadFailed(true);
     reader.readAsDataURL(file);
   }
 
   function saveCroppedPhoto() {
-    const image = new Image();
+    const image = new window.Image();
     image.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = 256;
-      canvas.height = 256;
+      canvas.width = 256; canvas.height = 256;
       const context = canvas.getContext("2d");
-      if (!context) { setError("Photo crop failed. Please try again."); return; }
+      if (!context) { setCropOpen(false); setUploadFailed(true); return; }
       const side = Math.min(image.width, image.height) / (zoom / 100);
       context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256);
       setPhoto(canvas.toDataURL("image/jpeg", 0.85));
-      setCropOpen(false);
-      setError("");
+      setCropOpen(false); setDraftPhoto(""); setPhotoError("");
     };
-    image.onerror = () => setError("Photo crop failed. Please try again.");
-    image.src = photo;
+    image.onerror = () => { setCropOpen(false); setUploadFailed(true); };
+    image.src = draftPhoto;
   }
 
   return (
@@ -210,7 +227,7 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
         {stage === "entry" || stage === "phone" ? (
           <>
             <div className="auth-top">
-              <img className="auth-brand" src="/figma/brand-mark.png" alt="" />
+              <Image unoptimized width={72} height={72} className="auth-brand" src="/figma/brand-mark.png" alt="" />
               <div className="auth-heading">
                 <h1>Welcome to Creators.app</h1>
                 <p>Please sign in or sign up below.</p>
@@ -219,32 +236,32 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
                 <div className="auth-label-row">
                   <label htmlFor="auth-identity">{stage === "entry" ? "Email" : "Mobile number"}</label>
                   <button className="auth-toggle" type="button" onClick={() => move(stage === "entry" ? "phone" : "entry")}>
-                    {stage === "entry" ? <img src="/figma/mobile.svg" alt="" /> : <FigmaIcon name="email" />}
+                    {stage === "entry" ? <Image unoptimized width={16} height={16} src="/figma/mobile.svg" alt="" /> : <FigmaIcon name="email" />}
                     {stage === "entry" ? "Use Mobile Number" : "Use Email"}
                   </button>
                 </div>
-                <input id="auth-identity" autoComplete={stage === "entry" ? "email" : "tel"} inputMode={stage === "entry" ? "email" : "tel"} type={stage === "entry" ? "email" : "tel"} placeholder={stage === "entry" ? "you@email.com" : "+91 00000 00000"} value={stage === "entry" ? email : phone} onChange={(event) => { if (stage === "entry") setEmail(event.target.value); else setPhone(event.target.value); setError(""); }} />
+                <input id="auth-identity" aria-invalid={Boolean(error)} maxLength={stage === "entry" ? 254 : 24} autoComplete={stage === "entry" ? "email" : "tel"} inputMode={stage === "entry" ? "email" : "tel"} type={stage === "entry" ? "email" : "tel"} placeholder={stage === "entry" ? "you@email.com" : "+91 00000 00000"} value={stage === "entry" ? email : phone} onChange={(event) => { if (stage === "entry") setEmail(event.target.value); else setPhone(event.target.value); setError(""); }} />
                 {error && <p className="field-error" role="alert">{error}</p>}
-                <button className="auth-primary" type="submit" disabled={stage === "entry" ? !email : !phone}>
-                  {stage === "entry" ? "Continue with Email" : "Send Code"}
+                <button className="auth-primary" type="submit" disabled={working || (stage === "entry" ? !email : !phone)}>
+                  {working ? "Checking…" : stage === "entry" ? "Continue with Email" : "Send Code"}
                 </button>
               </form>
             </div>
             {stage === "entry" && <div className="auth-social">
-              <button type="button" onClick={() => social("Google")}><img src="/figma/google.svg" alt="" /> Sign in with Google</button>
-              <button type="button" onClick={() => social("Apple")}><img src="/figma/apple.svg" alt="" /> Sign in with Apple</button>
+              <button type="button" disabled={working} onClick={() => social("Google")}><Image unoptimized width={20} height={20} src="/figma/google.svg" alt="" /> Sign in with Google</button>
+              <button type="button" disabled={working} onClick={() => social("Apple")}><Image unoptimized width={20} height={20} src="/figma/apple.svg" alt="" /> Sign in with Apple</button><small className="demo-auth-note">Google and Apple buttons open a shared demo account.</small>
             </div>}
           </>
         ) : null}
 
         {(stage === "existing" || stage === "create" || stage === "reset" || stage === "inbox") && (
           <div className="auth-form-pad">
-            <button className="auth-back" type="button" onClick={() => move(stage === "inbox" ? "reset" : "entry")} aria-label="Back"><BackArrowIcon /></button>
+            <button className="auth-back" type="button" onClick={() => move(stage === "inbox" ? "reset" : stage === "reset" ? "existing" : "entry")} aria-label="Back"><BackArrowIcon /></button>
             <div className="auth-chip"><span>{email}</span><button type="button" onClick={() => move("entry")}>Edit</button></div>
             {stage === "existing" && <form onSubmit={login} className="auth-step-form">
               <div><h2>Enter your password</h2><p>Welcome back! Enter your password to continue.</p></div>
               <div className="password-wrap">
-                <input aria-label="Password" autoComplete="current-password" type={showPassword ? "text" : "password"} placeholder="Enter your password" value={password} onChange={(event) => { setPassword(event.target.value); setError(""); }} />
+                <input aria-label="Password" aria-invalid={Boolean(error)} maxLength={128} autoComplete="current-password" type={showPassword ? "text" : "password"} placeholder="Enter your password" value={password} onChange={(event) => { setPassword(event.target.value); setError(""); }} />
                 <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}><EyeIcon crossed={showPassword} /></button>
               </div>
               <button className="auth-forgot" type="button" onClick={() => move("reset")}>Forgot password?</button>
@@ -254,69 +271,71 @@ export default function AuthFlow({ onComplete, onClose }: { onComplete: (user: D
             {stage === "create" && <form onSubmit={create} className="auth-step-form">
               <div><h2>Create a password</h2><p>You&apos;re creating a new Creators.app account.</p></div>
               <div className="password-wrap">
-                <input aria-label="Create a password" autoComplete="new-password" type={showPassword ? "text" : "password"} placeholder="Create a password" value={password} onChange={(event) => { setPassword(event.target.value); setError(""); }} />
+                <input aria-label="Create a password" aria-invalid={Boolean(error)} maxLength={128} autoComplete="new-password" type={showPassword ? "text" : "password"} placeholder="Create a password" value={password} onChange={(event) => { setPassword(event.target.value); setError(event.target.value && !validPassword(event.target.value) ? "Password must be 8+ characters and include a letter, a number, and a symbol." : ""); }} />
                 <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}><EyeIcon crossed={showPassword} /></button>
               </div>
-              <small>Use 8+ characters with a mix of letters, numbers &amp; symbols.</small>
+              {!error && <small>Use 8+ characters with a mix of letters, numbers &amp; symbols.</small>}
               {error && <p className="field-error" role="alert">{error}</p>}
-              <button className="auth-primary" type="submit" disabled={!password || working}>{working ? "Preparing…" : "Create Account"}</button>
+              <button className="auth-primary" type="submit" disabled={!validPassword(password) || working}>{working ? "Preparing…" : "Create Account"}</button>
             </form>}
             {stage === "reset" && <div className="auth-step-form">
-              <div><h2>Reset your password</h2><p>We&apos;ll send a reset link to the email above.</p></div>
+              <div><h2>Reset your password</h2><p>Preview the reset-email flow for the address above. No real email will be sent.</p></div>
               <button className="auth-primary" type="button" onClick={() => move("inbox")}>Send Reset Link</button>
             </div>}
             {stage === "inbox" && <div className="auth-step-form">
-              <div><h2>Check your inbox</h2><p>We sent a password reset link to {email}.</p></div>
-              <button className="auth-primary" type="button" onClick={() => move("existing")}>Back to Log In</button>
+              <div><h2>Check your inbox</h2><p>A reset link would be sent to {email}. Email delivery is not connected in this demo.</p></div>
+              <button className="auth-primary" type="button" onClick={() => move("existing")}>Back to Log In</button><p className="auth-resend">Didn&apos;t get it? <button type="button" onClick={() => setToast("Reset link preview refreshed. No email was sent.")}>Resend link</button></p>
             </div>}
           </div>
         )}
 
         {stage === "otp" && <form onSubmit={verifyCode} className="auth-form-pad auth-step-form">
           <button className="auth-back" type="button" onClick={() => move("phone")} aria-label="Back"><BackArrowIcon /></button>
-          <div><h2>Enter verification code</h2><p>We sent a 6-digit code to {phone}.</p></div>
+          <div><h2>Enter verification code</h2><p>Enter the 6-digit demo code for {phone}. No SMS is sent.</p></div>
           <label className={"otp-boxes " + (error ? "has-error" : "")} htmlFor="otp-code"><input id="otp-code" className="otp-real-input" aria-label="Six digit verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, "")); setError(""); }} />{Array.from({ length: 6 }, (_, index) => <span key={index}>{code[index] || ""}</span>)}</label>
           <p className="auth-resend">Didn&apos;t get a code? <button type="button" disabled={countdown > 0} onClick={() => { setCountdown(30); setToast("Demo verification code: 123456"); }}> {countdown ? "Resend in 00:" + String(countdown).padStart(2, "0") : "Resend code"}</button></p>
           {error && <p className="field-error" role="alert">{error}</p>}
-          <button className="auth-primary" type="submit" disabled={code.length !== 6}>Verify</button>
+          <button className="auth-primary" type="submit" disabled={code.length !== 6 || working}>{working ? "Verifying…" : "Verify"}</button>
         </form>}
 
         {stage === "profile" && <form className="profile-form" onSubmit={profileContinue}>
           <h1>Complete your profile</h1>
           <p>This is how fans will see you.</p>
-          <button className={"profile-photo " + (error === "A profile photo is required." ? "photo-required" : "")} type="button" onClick={() => fileRef.current?.click()} aria-label="Upload profile photo">
-            {photo ? <img src={photo} alt="Your profile preview" /> : <span><img src="/figma/icons/profile.svg" alt="" /></span>}<b>+</b>
+          <button className={"profile-photo " + (photoError ? "photo-required" : "")} type="button" onClick={choosePhoto} aria-label="Upload profile photo">
+            {photo ? <Image unoptimized width={90} height={90} src={photo} alt="Your profile preview" /> : <><span><Image unoptimized width={90} height={90} src="/figma/icons/profile.svg" alt="" /></span><b>+</b></>}
           </button>
-          {error === "A profile photo is required." && <p className="photo-error" role="alert">⚠ A profile photo is required</p>}
+          {photo && <button className="replace-photo" type="button" onClick={choosePhoto}>Replace Photo</button>}
+          {photoError && <p className="photo-error" role="alert">⚠ {photoError}</p>}
           <input ref={fileRef} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => upload(event.target.files?.[0])} />
           <div className="profile-names">
-            <label>First Name<input autoComplete="given-name" placeholder="First name" value={firstName} onChange={(event) => setFirstName(event.target.value)} /></label>
-            <label>Last Name<input autoComplete="family-name" placeholder="Last name" value={lastName} onChange={(event) => setLastName(event.target.value)} /></label>
+            <label>First Name<input maxLength={60} autoComplete="given-name" placeholder="First name" value={firstName} onChange={(event) => setFirstName(event.target.value)} /></label>
+            <label>Last Name<input maxLength={60} autoComplete="family-name" placeholder="Last name" value={lastName} onChange={(event) => setLastName(event.target.value)} /></label>
           </div>
-          <label>Username<input autoComplete="username" placeholder="Choose a username" value={username} onChange={(event) => { setUsername(event.target.value); setError(""); }} /></label>
+          <label>Username<input aria-invalid={Boolean(error)} maxLength={20} autoComplete="username" placeholder="Choose a username" value={username} onChange={(event) => { setUsername(event.target.value); setError(""); setSuggestions([]); }} /></label>
+          {error && <p className="field-error" role="alert">{error}</p>}{suggestions.length > 0 && <div className="username-suggestions"><small>Try:</small>{suggestions.map(value => <button type="button" key={value} onClick={() => {setUsername(value);setError("");setSuggestions([]);}}>{value}</button>)}</div>}
           <small>creators.app/{username || "username"}</small>
-          {error && error !== "A profile photo is required." && <p className="field-error" role="alert">{error}</p>}
-          <button className="auth-primary" type="submit" disabled={!firstName || !lastName || !username || error === "A profile photo is required."}>Continue</button>
+          <button className={"auth-primary " + (photo ? "profile-complete" : "")} type="submit" disabled={!firstName.trim() || !lastName.trim() || !username.trim() || Boolean(photoError) || working}>{working?"Checking…":"Continue"}</button>
         </form>}
 
         {stage === "website" && <div className="website-step">
           <header><h1>Here&apos;s your website</h1><p>Preview and customize the look — you can always change this later.</p></header>
           <div className="website-grid">
-            <div className="website-preview" style={{ fontFamily: font === "Geist" ? "Arial, sans-serif" : font }}>
+            <div className="website-preview" style={{ fontFamily: `var(--font-${font.toLowerCase().replaceAll(" ","-")}, var(--font-geist-sans)), sans-serif` }}>
               <div className="preview-browser"><span>● ● ●</span><b>creators.app/{pending?.username}</b></div>
               <nav>Home　 Exclusive <span>Log In　 <b style={{ background: theme }}>Join</b></span></nav>
               <div className="preview-content">
-                <aside><div className="preview-hero" /><div className="preview-avatar"><img src={photo || "/figma/website-avatar.jpeg"} alt="" /></div><h3>{pending?.firstName} {pending?.lastName}</h3><p>Welcome to my creator space.</p><button style={{ background: theme }}>Send Enquiry</button></aside>
-                <section><div className="preview-tabs">All　 Members Only　 Public</div><div className="preview-post" /><p>Recent updates from {pending?.firstName}</p><div className="preview-post small" /></section>
-                <aside><div className="preview-event" style={{ background: theme }}>UPCOMING EVENT<br /><strong>Live Q&amp;A</strong></div><h4>Subscriptions</h4><div className="preview-subscription">Community<br /><strong>₹199</strong>/mo</div></aside>
+                <aside><div className="preview-hero" /><div className="preview-avatar"><Image unoptimized width={58} height={58} src={photo || "/figma/website-avatar.jpeg"} alt="" /></div><h3>{pending?.firstName} {pending?.lastName}</h3><p>Welcome to my creator space.</p><button style={{ background: theme }}>Send Enquiry</button></aside>
+                <section><div className="preview-tabs">All　 Members Only　 Public</div><div className="preview-post"><div /><div /><div /><div>+3</div></div><p>Sunday market haul — a few of my favourite things this week.</p><p>Recent updates from {pending?.firstName}</p><div className="preview-post small"><div /><div /><div /></div></section>
+                <aside><div className="preview-event" style={{ background: theme }}>UPCOMING EVENT<br /><strong>Live Q&amp;A</strong></div><h4>Subscriptions</h4><div className="preview-subscription">Community<br /><strong>₹199</strong>/mo <span style={{background:theme}}>Subscribe</span></div><div className="preview-subscription">Inner Circle<br /><strong>₹599</strong>/mo <span style={{background:theme}}>Subscribe</span></div></aside>
               </div>
             </div>
-            <div className="website-options"><h2>Make it yours</h2><p>Pick a look for your site. You can change this anytime.</p><label>Color</label><div className="color-row">{[["Purple","#5932ff"],["Charcoal","#090909"],["Orange","#ff4d00"],["Red","#ef2028"]].map(([name,value]) => <button key={name} className={theme === value ? "selected" : ""} type="button" onClick={() => setTheme(value)}><span style={{ background: value }} />{name}</button>)}</div><label>Font</label><div className="font-list">{["Geist","Figtree","DM Sans","Urbanist"].map((value) => <button className={font === value ? "selected" : ""} key={value} type="button" onClick={() => setFont(value)}><span>Aa</span>{value}</button>)}</div></div>
+            <div className="website-side"><div className="website-options"><h2>Make it yours</h2><p>Pick a look for your site. You can change this anytime.</p><label>Color</label><div className="color-row">{[["Purple","#5932ff"],["Charcoal","#090909"],["Orange","#ff4d00"],["Red","#ef2028"]].map(([name,value]) => <button key={name} className={theme === value ? "selected" : ""} type="button" onClick={() => setTheme(value)}><span style={{ background: value }} />{name}</button>)}</div><label>Font</label><div className="font-list">{["Geist","Figtree","DM Sans","Urbanist"].map((value) => <button className={font === value ? "selected" : ""} key={value} type="button" onClick={() => setFont(value)}><span>Aa</span>{value}</button>)}</div></div><div className="website-benefits"><p><FigmaIcon name="video" /> Post exclusive content for your subscribers</p><p><FigmaIcon name="wallet" /> Sell memberships &amp; one-off unlocks</p><p><FigmaIcon name="globe" /> Replace every other bio link with this one</p></div></div>
           </div>
           {error && <p className="field-error" role="alert">{error}</p>}<div className="website-actions"><button className="website-complete" type="button" disabled={working} onClick={finishWebsite}>Complete Building the Website</button><button type="button" disabled={working} onClick={finishWebsite}>Skip to Dashboard</button></div>
         </div>}
       </div>
-      {cropOpen && <div className="crop-overlay" role="dialog" aria-modal="true" aria-label="Crop photo"><div className="crop-dialog"><h2>Crop your photo</h2><div className="crop-preview"><img src={photo} alt="Photo to crop" style={{ transform: "scale(" + zoom / 100 + ")" }} /></div><label>Zoom <input type="range" min="100" max="180" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} /></label><div><button type="button" onClick={() => { setCropOpen(false); setPhoto(""); }}>Cancel</button><button type="button" onClick={saveCroppedPhoto}>Save photo</button></div></div></div>}
+      {cropOpen && <div className="crop-overlay" role="dialog" aria-modal="true" aria-label="Crop photo"><div className="crop-dialog"><h2>Crop your photo</h2><p>For best results, use a PNG or JPG image at least 300 × 300px.</p><div className="crop-preview"><Image unoptimized width={384} height={384} src={draftPhoto} alt="Photo to crop" style={{ transform: "scale(" + zoom / 100 + ")" }} /><div className="crop-circle" /></div><label>Zoom <input type="range" min="100" max="180" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} /></label><div><button type="button" onClick={() => { setCropOpen(false); setDraftPhoto(""); }}>Cancel</button><button type="button" onClick={saveCroppedPhoto}>Save Photo</button></div></div></div>}
+      {uploadFailed && <div className="crop-overlay" role="dialog" aria-modal="true" aria-label="Upload failed"><div className="crop-dialog"><h2>Upload failed</h2><p>Check your image and try again.</p><div className="upload-failed-preview"><span>⚠</span><strong>Upload failed</strong></div><div><button type="button" onClick={() => setUploadFailed(false)}>Cancel</button><button type="button" onClick={() => {setUploadFailed(false); choosePhoto();}}>Try Again</button></div></div></div>}
       {toast && <div className="app-toast" role="status">{toast}</div>}
     </>
   );

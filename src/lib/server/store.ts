@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 import { createClient } from "@libsql/client";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
@@ -27,7 +27,7 @@ export async function database() {
     await db.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), expires_at INTEGER NOT NULL)");
     await db.execute("CREATE TABLE IF NOT EXISTS booking_state (account_id TEXT PRIMARY KEY REFERENCES accounts(id), state_json TEXT NOT NULL)");
     await db.execute({ sql: "INSERT OR IGNORE INTO accounts (id,email,phone,password_hash,first_name,last_name,username,bookings_started) VALUES (?,?,?,?,?,?,?,1)", args: ["demo-aanya", "aanya@example.com", "+919876543210", hashPassword("Demo@1234"), "Aanya", "Kapoor", "aanya"] });
-  })();
+  })().catch(error => { initialized = undefined; throw error; });
   await initialized;
   return db;
 }

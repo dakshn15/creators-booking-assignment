@@ -1,40 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
-import { database, sessionAccount } from "@/lib/server/store";
-import { withSeedRequests } from "@/lib/bookingSeed";
+import { sessionAccount } from "@/lib/server/store";
+import { readBookingState, updateBookingState } from "@/lib/server/bookingStore";
+import { applyDecision, record, validDays, validRules, validTimeOff, validPricing, validDecision, type BookingState } from "@/lib/bookingRules";
 
 function reply(data: unknown, status = 200) { return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } }); }
-type State = { days?: unknown; rules?: unknown; timeOff?: unknown; requests?: unknown; pricing?: unknown; setup?: boolean; demoUpcomingCancelled?: boolean };
-function validState(next: State) {
-  if (next.days !== undefined && (!Array.isArray(next.days) || next.days.length !== 7 || next.days.some((day: unknown) => typeof day !== "object" || !day || !Array.isArray((day as {slots?: unknown}).slots) || (day as {slots: unknown[]}).slots.length > 10))) return false;
-  if (next.timeOff !== undefined && (!Array.isArray(next.timeOff) || next.timeOff.length > 100)) return false;
-  if (next.requests !== undefined && (!Array.isArray(next.requests) || next.requests.length > 100)) return false;
-  if (next.pricing !== undefined) {
-    const p = next.pricing as {video?: unknown; voice?: unknown};
-    if (typeof p !== "object" || !p || !Number.isInteger(p.video) || !Number.isInteger(p.voice) || Number(p.video) < 1 || Number(p.voice) < 1 || Number(p.video) > 1000000 || Number(p.voice) > 1000000) return false;
-  }
-  if (next.setup !== undefined && typeof next.setup !== "boolean") return false;
-  if (next.demoUpcomingCancelled !== undefined && typeof next.demoUpcomingCancelled !== "boolean") return false;
-  return JSON.stringify(next).length <= 100000;
-}
 export async function GET() {
   try {
-    const account = await sessionAccount(); if (!account) return reply({ error: "Unauthorized" }, 401);
-    const result = await (await database()).execute({ sql: "SELECT state_json FROM booking_state WHERE account_id=?", args: [account.id] });
-    const state = result.rows[0] ? JSON.parse(String(result.rows[0].state_json)) : null;
-    return reply({ state: state ? { ...state, requests: withSeedRequests(state.requests || []) } : null });
+    const account = await sessionAccount();
+    if (!account) return reply({ error: "Unauthorized" }, 401);
+    return reply({ state: await readBookingState(account) });
   } catch { return reply({ error: "Could not load bookings" }, 503); }
 }
+
 export async function PUT(request: NextRequest) {
   try {
-    const account = await sessionAccount(); if (!account) return reply({ error: "Unauthorized" }, 401);
-    const next = await request.json() as State;
-    if (!next || typeof next !== "object" || Array.isArray(next) || !validState(next)) return reply({ error: "Invalid booking data" }, 400);
-    const client = await database();
-    const previous = await client.execute({ sql: "SELECT state_json FROM booking_state WHERE account_id=?", args: [account.id] });
-    const oldState = previous.rows[0] ? JSON.parse(String(previous.rows[0].state_json)) as State : {};
-    const state = { ...oldState, ...next, requests: withSeedRequests((next.requests || oldState.requests || []) as {id:number}[]) };
-    await client.execute({ sql: "INSERT INTO booking_state (account_id,state_json) VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET state_json=excluded.state_json", args: [account.id, JSON.stringify(state)] });
-    if (next.setup) await client.execute({ sql: "UPDATE accounts SET bookings_started=1 WHERE id=?", args: [account.id] });
-    return reply({ state });
-  } catch { return reply({ error: "Could not save bookings" }, 503); }
+    const account = await sessionAccount();
+    if (!account) return reply({ error: "Unauthorized" }, 401);
+    let body: unknown;
+    try { body = await request.json(); } catch { return reply({ error: "Invalid JSON" }, 400); }
+    if (!record(body) || Object.keys(body).some(key => !["days","rules","timeOff","pricing","setup","decision"].includes(key)) || JSON.stringify(body).length > 100000) return reply({ error: "Invalid booking data" }, 400);
+    const changes: Partial<BookingState> = {};
+    if (body.days !== undefined) { if (!validDays(body.days)) return reply({error:"Weekly hours must be valid and cannot overlap."},400); changes.days = body.days; }
+    if (body.rules !== undefined) { if (!validRules(body.rules)) return reply({error:"Invalid booking rules."},400); changes.rules = body.rules; }
+    if (body.timeOff !== undefined) { if (!validTimeOff(body.timeOff)) return reply({error:"Invalid unavailable dates."},400); changes.timeOff = body.timeOff; }
+    if (body.pricing !== undefined) { if (!validPricing(body.pricing)) return reply({error:"Prices must be between ₹1 and ₹1,000,000."},400); changes.pricing = body.pricing; }
+    if (body.setup !== undefined) { if (body.setup !== true) return reply({error:"Invalid setup state."},400); changes.setup = true; }
+    const decision = body.decision;
+    if (decision !== undefined && !validDecision(decision)) return reply({error:"Invalid booking decision."},400);
+    let decisionError = "";
+    try {
+      const state = await updateBookingState(account, old => {
+        const next = { ...old, ...changes };
+        if (validDecision(decision)) {
+          try { return applyDecision(next,decision); }
+          catch (error) { decisionError = error instanceof Error ? error.message : "Invalid decision"; throw error; }
+        }
+        return next;
+      });
+      return reply({ state });
+    } catch (error) {
+      if (decisionError) return reply({error:decisionError},409);
+      throw error;
+    }
+  } catch { return reply({ error: "Could not save bookings. Please retry." }, 503); }
 }
